@@ -20,12 +20,14 @@ import org.springframework.web.client.ResourceAccessException;
 import com.bingang.TestcontainersConfiguration;
 import com.bingang.calendar.repository.AcademicEventRepository;
 import com.bingang.common.config.ClockConfig;
+import com.bingang.common.retry.CollectRetry;
 
 import jakarta.persistence.EntityManager;
 
-@DataJpaTest
+@DataJpaTest(properties = "bingang.collect.retry-delay=0s")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({ TestcontainersConfiguration.class, CalendarCollector.class, CalendarParser.class, ClockConfig.class })
+@Import({ TestcontainersConfiguration.class, CalendarCollector.class, CalendarParser.class, ClockConfig.class,
+		CollectRetry.class })
 class CalendarCollectorTest {
 
 	@MockitoBean
@@ -136,6 +138,16 @@ class CalendarCollectorTest {
 
 		assertThatThrownBy(collector::collect).isInstanceOf(ResourceAccessException.class);
 		assertThat(events.count()).isEqualTo(7);
+	}
+
+	@Test
+	void 학교_페이지가_한_번_실패해도_다시_받아서_저장한다() {
+		given(client.fetchHtml()).willThrow(new ResourceAccessException("400 Bad Request"))
+			.willReturn(CalendarParserTest.fixture());
+
+		CalendarCollector.Result result = collector.collect();
+
+		assertThat(result).isEqualTo(new CalendarCollector.Result(7, 7, 0));
 	}
 
 	@Test

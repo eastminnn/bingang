@@ -6,7 +6,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import java.time.DayOfWeek;
 import java.time.LocalTime;
@@ -20,10 +23,13 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
 
 import com.bingang.TestcontainersConfiguration;
 import com.bingang.building.repository.BuildingRepository;
+import com.bingang.common.retry.CollectRetry;
 import com.bingang.room.entity.Room;
 import com.bingang.room.repository.RoomRepository;
 import com.bingang.room.repository.RoomScheduleRepository;
@@ -31,9 +37,9 @@ import com.bingang.room.repository.RoomScheduleRepository;
 import jakarta.persistence.EntityManager;
 
 @DataJpaTest(properties = { "bingang.timetable.year=2026", "bingang.timetable.semester-code=U0320021",
-		"bingang.timetable.request-interval=0s", "bingang.building.hidden-codes=C03" })
+		"bingang.timetable.request-interval=0s", "bingang.collect.retry-delay=0s", "bingang.building.hidden-codes=C03" })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({ TestcontainersConfiguration.class, TimetableCollector.class })
+@Import({ TestcontainersConfiguration.class, TimetableCollector.class, CollectRetry.class })
 class TimetableCollectorTest {
 
 	@MockitoBean
@@ -148,6 +154,26 @@ class TimetableCollectorTest {
 		assertThatThrownBy(collector::collect).isInstanceOf(ResourceAccessException.class);
 		assertThat(rooms.count()).isEqualTo(12);
 		assertThat(schedules.count()).isEqualTo(13);
+	}
+
+	@Test
+	void 조회가_실패하면_다시_로그인해서_같은_칸을_다시_조회한다() {
+		List<FreeRoom> all = new ArrayList<>(rooms("B03", 101, 106));
+		all.addAll(rooms("C03", 201, 206));
+		YuPortalClient.Session expired = mock(YuPortalClient.Session.class);
+		given(expired.freeRooms(anyString(), anyString(), anyInt(), any()))
+			.willThrow(new HttpClientErrorException(HttpStatus.BAD_REQUEST));
+		YuPortalClient.Session ok = portal(all);
+		// 첫 로그인은 학교 서버가 거절하고, 두 번째 세션은 조회가 실패하고, 세 번째부터 정상
+		willThrow(new HttpClientErrorException(HttpStatus.BAD_REQUEST)).willReturn(expired)
+			.willReturn(ok)
+			.given(client)
+			.login();
+
+		TimetableCollector.Result result = collector.collect();
+
+		assertThat(result).isEqualTo(new TimetableCollector.Result(2, 12, 13, 0, 0));
+		verify(client, times(3)).login();
 	}
 
 	@Test
