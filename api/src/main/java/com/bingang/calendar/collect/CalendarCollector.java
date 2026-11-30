@@ -15,6 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.bingang.calendar.entity.AcademicEvent;
 import com.bingang.calendar.repository.AcademicEventRepository;
+import com.bingang.common.retry.CollectRetry;
 
 @Service
 @RequiredArgsConstructor
@@ -25,6 +26,7 @@ public class CalendarCollector {
 	private final AcademicEventRepository events;
 	private final TransactionTemplate transaction;
 	private final Clock clock;
+	private final CollectRetry retry;
 
 
 	/**
@@ -32,7 +34,7 @@ public class CalendarCollector {
 	 */
 	public Result collect() {
 		// 외부 요청 동안 DB 커넥션을 잡지 않도록 받기·해석은 트랜잭션 밖에서 한다
-		List<CalendarItem> items = parser.parse(client.fetchHtml());
+		List<CalendarItem> items = parser.parse(retry.call("학사 일정 페이지 받기", client::fetchHtml));
 		if (items.isEmpty()) {
 			throw new IllegalStateException("학사 일정이 0건입니다. 페이지 구조가 바뀌었을 수 있습니다.");
 		}
