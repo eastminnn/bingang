@@ -97,6 +97,25 @@ class CollectorMonitorTest {
 	}
 
 	@Test
+	void 다른_곳에서_DB에_남긴_결과도_다시_읽으면_반영한다() {
+		CollectorStatus old = new CollectorStatus(CollectorMonitor.TIMETABLE);
+		old.succeeded(NOW.minusSeconds(14 * 86400), 1723, Duration.ofSeconds(420));
+		statuses.save(old);
+		monitor.loadFromDb();
+
+		// 로컬에서 수동으로 수집하면 DB만 바뀐다 (#86)
+		CollectorStatus local = statuses.findById(CollectorMonitor.TIMETABLE).orElseThrow();
+		local.succeeded(NOW, 1721, Duration.ofSeconds(495));
+		statuses.save(local);
+		monitor.refreshFromDb();
+
+		assertThat(registry.get("bingang.collector.last.success").tag("collector", "timetable").gauge().value())
+			.isEqualTo(NOW.getEpochSecond());
+		assertThat(registry.get("bingang.collector.last.items").tag("collector", "timetable").gauge().value())
+			.isEqualTo(1721);
+	}
+
+	@Test
 	void 성공한_적이_없으면_마지막_성공_시각은_0이다() {
 		assertThat(registry.get("bingang.collector.last.success").tag("collector", "timetable").gauge().value())
 			.isZero();
