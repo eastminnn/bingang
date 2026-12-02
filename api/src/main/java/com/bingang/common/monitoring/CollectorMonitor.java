@@ -14,6 +14,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
@@ -78,11 +79,30 @@ public class CollectorMonitor {
 	@EventListener(ApplicationReadyEvent.class)
 	public void loadFromDb() {
 		try {
-			statuses.findAll().forEach(status -> snapshots.put(status.getName(), Snapshot.of(status)));
+			load();
 		}
 		catch (DataAccessException e) {
 			log.warn("수집기 상태를 불러오지 못했습니다. 다음 수집 때 다시 채워집니다", e);
 		}
+	}
+
+	/**
+	 * 다른 곳(로컬 수동 수집, #86)에서 DB에 남긴 결과도 지표에 반영되도록 주기적으로 다시 읽는다.
+	 * DB 장애 중에는 마지막으로 읽은 값을 그대로 쓰고, 로그는 남기지 않는다 (5분마다 같은 경고가 쌓이지 않게).
+	 */
+	@Scheduled(initialDelayString = "${bingang.collector.status-refresh:PT5M}",
+			fixedDelayString = "${bingang.collector.status-refresh:PT5M}")
+	public void refreshFromDb() {
+		try {
+			load();
+		}
+		catch (DataAccessException e) {
+			log.debug("수집기 상태를 다시 읽지 못했습니다", e);
+		}
+	}
+
+	private void load() {
+		statuses.findAll().forEach(status -> snapshots.put(status.getName(), Snapshot.of(status)));
 	}
 
 	/** task를 실행하고 결과를 기록한다. 실패하면 기록한 뒤 예외를 그대로 던진다 */
