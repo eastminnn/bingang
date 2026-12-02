@@ -20,6 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.bingang.building.entity.Building;
 import com.bingang.building.repository.BuildingRepository;
+import com.bingang.common.retry.CollectRetry;
 import com.bingang.room.collect.TimetableAssembler.SlotKey;
 import com.bingang.room.collect.TimetableAssembler.Timetable;
 import com.bingang.room.entity.Room;
@@ -50,6 +51,8 @@ public class TimetableCollector {
 
 	private final TransactionTemplate transaction;
 
+	private final CollectRetry retry;
+
 	private final String year;
 
 	private final String semesterCode;
@@ -59,7 +62,7 @@ public class TimetableCollector {
 	private final Set<String> hiddenCodes;
 
 	public TimetableCollector(YuPortalClient client, BuildingRepository buildings, RoomRepository rooms,
-			RoomScheduleRepository schedules, TransactionTemplate transaction,
+			RoomScheduleRepository schedules, TransactionTemplate transaction, CollectRetry retry,
 			@Value("${bingang.timetable.year}") String year,
 			@Value("${bingang.timetable.semester-code}") String semesterCode,
 			@Value("${bingang.timetable.request-interval}") Duration interval,
@@ -69,6 +72,7 @@ public class TimetableCollector {
 		this.rooms = rooms;
 		this.schedules = schedules;
 		this.transaction = transaction;
+		this.retry = retry;
 		this.year = year;
 		this.semesterCode = semesterCode;
 		this.interval = interval;
@@ -80,13 +84,13 @@ public class TimetableCollector {
 	 * 조회 중 하나라도 실패하면 예외를 던지고 기존 데이터는 그대로 둔다.
 	 */
 	public Result collect() {
-		YuPortalClient.Session session = client.login();
+		Portal portal = new Portal();
 		Map<SlotKey, List<FreeRoom>> freeBySlot = new LinkedHashMap<>();
 		for (DayOfWeek day : DAYS) {
 			StringBuilder counts = new StringBuilder();
 			for (Slot slot : Slot.ALL) {
 				pause();                                // 학교 서버 부담을 줄이려고 1초에 1건
-				List<FreeRoom> free = session.freeRooms(year, semesterCode, day.getValue(), slot);
+				List<FreeRoom> free = portal.freeRooms(day, slot);
 				freeBySlot.put(new SlotKey(day, slot), free);
 				counts.append(' ').append(slot.label()).append('=').append(free.size());
 			}
@@ -95,6 +99,25 @@ public class TimetableCollector {
 		}
 		Timetable timetable = TimetableAssembler.assemble(freeBySlot);
 		return transaction.execute(status -> replace(timetable));
+	}
+
+	/**
+	 * 실패하면 세션을 버리고 다시 로그인해 같은 칸을 다시 조회한다.
+	 * 학교 서버가 새 연결을 가끔 거절하고, 로그인이 다른 연결에서 풀린 것처럼 응답하기도 한다 (#84).
+	 */
+	private final class Portal {
+
+		private YuPortalClient.Session session;
+
+		List<FreeRoom> freeRooms(DayOfWeek day, Slot slot) {
+			return retry.call("빈 강의실 조회 " + day + " " + slot.label(), () -> {
+				if (session == null) {
+					session = client.login();
+				}
+				return session.freeRooms(year, semesterCode, day.getValue(), slot);
+			}, () -> session = null);
+		}
+
 	}
 
 	private Result replace(Timetable timetable) {

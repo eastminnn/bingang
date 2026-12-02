@@ -14,6 +14,8 @@ x-api: &api
     LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
     YU_USERNO: ${YU_USERNO:-}
     YU_PASSWD: ${YU_PASSWD:-}
+    # 학교가 운영 서버 IP의 로그인을 막아(#84) 시간표는 로컬에서 수집한다. 운영 .env는 false (#86)
+    TIMETABLE_ENABLED: ${TIMETABLE_ENABLED:-true}
     TIMETABLE_YEAR: ${TIMETABLE_YEAR:-2026}
     TIMETABLE_SEMESTER_CODE: ${TIMETABLE_SEMESTER_CODE:-U0320021}
     # 물어보기 (#74). 키가 없으면 물어보기만 꺼진다
