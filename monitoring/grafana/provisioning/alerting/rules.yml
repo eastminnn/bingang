@@ -406,7 +406,7 @@
                     "evaluator": {
                       "type": "gt",
                       "params": [
-                        8
+                        120
                       ]
                     }
                   }
@@ -418,8 +418,8 @@
           "execErrState": "Error",
           "for": "0s",
           "annotations": {
-            "summary": "시간표가 8일 넘게 수집되지 않았어요",
-            "description": "매주 월 04:00 수집이에요. 학교 계정 비밀번호 만료, 학교 시스템 변경을 의심하세요",
+            "summary": "시간표가 120일 넘게 수집되지 않았어요",
+            "description": "학교가 서버 IP 로그인을 막아 학기 초에 로컬에서 수집해요 (#84). 이번 학기 시간표를 수집했는지 확인하세요",
             "value": "{{ with $values.A }}{{ printf \"%.1f\" .Value }}일 전{{ end }}"
           },
           "labels": {
