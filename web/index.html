@@ -91,7 +91,7 @@ button{background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:trans
 .code{flex:none;width:32px;font-size:13px;color:var(--muted)}
 .bname{flex:1;font-size:17px}
 .access-notice{font-size:14px;line-height:1.6;color:var(--muted);margin:0 0 16px}
-/* 시험 기간 배너 (#70) */
+/* 시험·방학 배너 (#70) */
 .exam{margin:0 0 16px;padding:12px 14px;border-radius:8px;font-size:14px;line-height:1.5;color:var(--ink);
       background:color-mix(in srgb,var(--brand) 10%,transparent)}
 .exam b{font-weight:600;color:var(--brand)}
@@ -529,7 +529,7 @@ async function renderCal(){
   body.innerHTML=html||'<p class="none">학사 일정이 없어요</p>';
 }
 
-/* ───── 시험 기간 배너 (#70): 시험 시작 4주 전부터 끝나는 날까지. 일정을 못 불러오면 그냥 숨긴다 ───── */
+/* ───── 시험·방학 배너 (#70): 시험 시작 4주 전부터 끝나는 날까지, 아니면 방학 기간. 일정을 못 불러오면 그냥 숨긴다 ───── */
 const EXAM_LEAD_DAYS=28;
 async function renderExam(){
   let html='';
@@ -542,6 +542,12 @@ async function renderExam(){
       html=dd>0
         ?`<b>${esc(ex.title)} D-${dd}</b> · <span class="num">${span}</span>`
         :`<b>${esc(ex.title)} 기간이에요</b> · <span class="num">${span}</span><small>시험 때문에 시간표와 다르게 쓰는 강의실이 있을 수 있어요</small>`;
+    }
+    // 방학 배너: 정규 수업이 없지만 강의실 상태는 학기 시간표 그대로라 안내만 한다 (계절학기 시간표는 없음)
+    const vac=!ex&&EVENTS.find(e=>/방학/.test(e.title)&&dayMs(e.startDate)<=t&&dayMs(e.endDate)>=t);
+    if(vac){
+      const a=vac.startDate,b=vac.endDate;
+      html=`<b>방학 기간이에요</b> · <span class="num">${md(a)}(${wd(a)}) – ${md(b)}(${wd(b)})</span><small>정규 수업이 없어요. 강의실 상태는 학기 시간표 기준이라 계절학기 수업은 반영되지 않아요</small>`;
     }
   }catch{}
   document.querySelectorAll('.exam').forEach(p=>{p.innerHTML=html;p.hidden=!html});
