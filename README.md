@@ -8,10 +8,13 @@
 <p align="center">영남대학교의 <b>지금 비어 있는 강의실</b>과 언제까지 비는지를 알려 주는 웹 서비스</p>
 
 <p align="center">
-  <a href="https://bingang.duckdns.org"><b>bingang.duckdns.org</b></a> ·
   <a href="docs/srs.md">요구사항 명세 (SRS)</a> ·
   <a href="docs/erd.md">ERD</a>
 </p>
+
+> [!NOTE]
+> **운영 종료 (2026.10.30 ~ 2026.12.21)**
+> 2026-2학기 종강과 함께 운영을 종료했습니다. 코드와 운영 기록은 이 저장소에 남겨 둡니다.
 
 ---
 
